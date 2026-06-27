@@ -6,6 +6,7 @@ import '../models.dart';
 import '../format.dart';
 import '../theme.dart';
 import 'ui.dart';
+import 'category_icon.dart';
 import 'transaction_dialog.dart';
 
 class TransactionRow extends StatelessWidget {
@@ -27,6 +28,12 @@ class TransactionRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         children: [
+          CategoryAvatar(
+            icon: tx.category?.icon,
+            color: tx.category?.color,
+            type: tx.type,
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -60,6 +67,12 @@ class TransactionRow extends StatelessWidget {
             size: BtnSize.icon,
             onPressed: () async {
               final app = context.read<AppState>();
+              final ok = await confirmDialog(
+                context,
+                title: 'Delete transaction',
+                message: 'Delete this transaction? This cannot be undone.',
+              );
+              if (!ok) return;
               await app.api.transactionRemove(tx.id);
               app.bumpData();
               if (context.mounted) toast(context, 'Transaction deleted');

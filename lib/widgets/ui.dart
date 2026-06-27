@@ -1,6 +1,8 @@
 // shadcn/ui-style primitives ported to Flutter widgets.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../theme.dart';
+import '../format.dart';
 
 // ----------------------------- Card -----------------------------
 class AppCard extends StatelessWidget {
@@ -8,12 +10,16 @@ class AppCard extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final Color? color;
   final Color? foreground;
+  final Gradient? gradient;
+  final List<BoxShadow>? shadow;
   const AppCard({
     super.key,
     required this.child,
     this.padding,
     this.color,
     this.foreground,
+    this.gradient,
+    this.shadow,
   });
 
   @override
@@ -28,9 +34,11 @@ class AppCard extends StatelessWidget {
     }
     return Container(
       decoration: BoxDecoration(
-        color: color ?? p.card,
+        color: gradient == null ? (color ?? p.card) : null,
+        gradient: gradient,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: p.border),
+        border: gradient == null ? Border.all(color: p.border) : null,
+        boxShadow: shadow,
       ),
       padding: padding ?? const EdgeInsets.all(16),
       child: content,
@@ -49,6 +57,7 @@ class AppButton extends StatelessWidget {
   final BtnVariant variant;
   final BtnSize size;
   final bool fullWidth;
+  final bool haptic;
   const AppButton({
     super.key,
     required this.child,
@@ -56,6 +65,7 @@ class AppButton extends StatelessWidget {
     this.variant = BtnVariant.primary,
     this.size = BtnSize.normal,
     this.fullWidth = false,
+    this.haptic = true,
   });
 
   @override
@@ -96,7 +106,12 @@ class AppButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
           borderRadius: BorderRadius.circular(8),
-          onTap: onPressed,
+          onTap: onPressed == null
+              ? null
+              : () {
+                  if (haptic) HapticFeedback.selectionClick();
+                  onPressed!();
+                },
           child: Container(
             width: fullWidth ? double.infinity : (isIcon ? 40 : null),
             height: isIcon ? 40 : 40,
@@ -305,31 +320,68 @@ class AppProgress extends StatelessWidget {
     final v = (percent.clamp(0, 100)) / 100.0;
     return ClipRRect(
       borderRadius: BorderRadius.circular(999),
-      child: LinearProgressIndicator(
-        value: v.toDouble(),
-        minHeight: 8,
-        backgroundColor: p.muted,
-        valueColor:
-            AlwaysStoppedAnimation(indicatorColor ?? p.primary),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: v.toDouble()),
+        duration: const Duration(milliseconds: 700),
+        curve: Curves.easeOutCubic,
+        builder: (context, value, _) => LinearProgressIndicator(
+          value: value,
+          minHeight: 8,
+          backgroundColor: p.muted,
+          valueColor: AlwaysStoppedAnimation(indicatorColor ?? p.primary),
+        ),
       ),
     );
   }
 }
 
-// ----------------------------- Skeleton -----------------------------
-class Skeleton extends StatelessWidget {
+// ----------------------------- Skeleton (shimmer) -----------------------------
+class Skeleton extends StatefulWidget {
   final double? width;
   final double height;
   const Skeleton({super.key, this.width, this.height = 16});
   @override
+  State<Skeleton> createState() => _SkeletonState();
+}
+
+class _SkeletonState extends State<Skeleton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1300),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: p.muted,
-        borderRadius: BorderRadius.circular(6),
+    final base = p.muted;
+    final highlight = Color.alphaBlend(
+        p.mutedForeground.withValues(alpha: 0.18), p.muted);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (context, _) {
+          final dx = (_c.value * 2) - 1; // -1 → 1
+          return Container(
+            width: widget.width,
+            height: widget.height,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment(dx - 0.6, 0),
+                end: Alignment(dx + 0.6, 0),
+                colors: [base, highlight, base],
+                stops: const [0.35, 0.5, 0.65],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -346,4 +398,161 @@ void toast(BuildContext context, String message, {bool error = false}) {
       behavior: SnackBarBehavior.floating,
       duration: const Duration(seconds: 3),
     ));
+}
+
+// ----------------------------- Animated money -----------------------------
+/// Counts up from 0 to [amount] and formats with [formatMoney]. Re-animates
+/// whenever [amount] changes.
+class AnimatedMoney extends StatelessWidget {
+  final int amount;
+  final String currency;
+  final TextStyle? style;
+  const AnimatedMoney(this.amount,
+      {super.key, required this.currency, this.style});
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(amount),
+      tween: Tween(begin: 0, end: amount.toDouble()),
+      duration: const Duration(milliseconds: 650),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, _) =>
+          Text(formatMoney(value.round(), currency), style: style),
+    );
+  }
+}
+
+// ----------------------------- Appear animation -----------------------------
+/// Fades + slides a list item in, staggered by [index]. Subtle and short so it
+/// stays pleasant even when lists re-render after a refresh.
+class AppearAnim extends StatefulWidget {
+  final int index;
+  final Widget child;
+  const AppearAnim({super.key, required this.index, required this.child});
+  @override
+  State<AppearAnim> createState() => _AppearAnimState();
+}
+
+class _AppearAnimState extends State<AppearAnim>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 280),
+  );
+  late final Animation<double> _a =
+      CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
+
+  @override
+  void initState() {
+    super.initState();
+    // Cap the stagger so long lists don't crawl in.
+    final delayMs = (widget.index.clamp(0, 6)) * 35;
+    Future.delayed(Duration(milliseconds: delayMs), () {
+      if (mounted) _c.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _a,
+      builder: (context, child) => Opacity(
+        opacity: _a.value,
+        child: Transform.translate(
+          offset: Offset(0, (1 - _a.value) * 10),
+          child: child,
+        ),
+      ),
+      child: widget.child,
+    );
+  }
+}
+
+// ----------------------------- Confirm dialog -----------------------------
+/// Reusable confirmation prompt for destructive actions. Returns true if the
+/// user confirmed. Mirrors the AlertDialog used for account deletion.
+Future<bool> confirmDialog(
+  BuildContext context, {
+  required String title,
+  required String message,
+  String confirmLabel = 'Delete',
+  bool destructive = true,
+}) async {
+  final p = context.palette;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: p.card,
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: Text('Cancel', style: TextStyle(color: p.mutedForeground)),
+        ),
+        TextButton(
+          onPressed: () {
+            HapticFeedback.mediumImpact();
+            Navigator.pop(ctx, true);
+          },
+          child: Text(confirmLabel,
+              style: TextStyle(
+                  color: destructive ? p.danger : p.primary,
+                  fontWeight: FontWeight.w600)),
+        ),
+      ],
+    ),
+  );
+  return ok ?? false;
+}
+
+// ----------------------------- Empty state -----------------------------
+class EmptyState extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Widget? action;
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.action,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(color: p.muted, shape: BoxShape.circle),
+            child: Icon(icon, size: 34, color: p.mutedForeground),
+          ),
+          const SizedBox(height: 16),
+          Text(title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+          if (subtitle != null) ...[
+            const SizedBox(height: 6),
+            Text(subtitle!,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 14, color: p.mutedForeground)),
+          ],
+          if (action != null) ...[const SizedBox(height: 16), action!],
+        ],
+      ),
+    );
+  }
 }

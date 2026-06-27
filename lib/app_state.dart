@@ -86,11 +86,27 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---- bottom-nav / sidebar selected tab (shared so screens can navigate) ----
+  int _tab = 0;
+  int get tab => _tab;
+  void goToTab(int i) {
+    if (i == _tab) return;
+    _tab = i;
+    notifyListeners();
+  }
+
   // ---- data refresh bus (≈ queryClient.invalidateQueries) ----
   int _dataVersion = 0;
   int get dataVersion => _dataVersion;
   void bumpData() {
     _dataVersion++;
     notifyListeners();
+  }
+
+  /// For pull-to-refresh: invalidate all loaders and keep the spinner up
+  /// briefly so the refetch is visible.
+  Future<void> pullRefresh() async {
+    bumpData();
+    await Future.delayed(const Duration(milliseconds: 600));
   }
 }

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../app_state.dart';
 import '../models.dart';
-import '../format.dart';
 import '../theme.dart';
 import '../widgets/ui.dart';
 import '../widgets/loader.dart';
@@ -22,7 +21,9 @@ class DashboardScreen extends StatelessWidget {
     final currency = app.me?.baseCurrency ?? 'VND';
     final p = context.palette;
 
-    return ListView(
+    return RefreshIndicator(
+      onRefresh: app.pullRefresh,
+      child: ListView(
       children: [
         PageHeader(
           title: 'Dashboard',
@@ -35,7 +36,21 @@ class DashboardScreen extends StatelessWidget {
 
         // Net balance card
         AppCard(
-          color: p.primary,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              p.primary,
+              Color.alphaBlend(const Color(0x553B82F6), p.primary),
+            ],
+          ),
+          shadow: [
+            BoxShadow(
+              color: p.primary.withValues(alpha: 0.30),
+              blurRadius: 18,
+              offset: const Offset(0, 8),
+            ),
+          ],
           foreground: p.primaryForeground,
           padding: const EdgeInsets.all(20),
           child: Loader<Summary>(
@@ -58,7 +73,8 @@ class DashboardScreen extends StatelessWidget {
                     style: TextStyle(
                         color: p.primaryForeground.withValues(alpha: 0.8))),
                 const SizedBox(height: 4),
-                Text(formatMoney(s.balance, currency),
+                AnimatedMoney(s.balance,
+                    currency: currency,
                     style: const TextStyle(
                         fontSize: 30, fontWeight: FontWeight.bold)),
               ],
@@ -79,7 +95,8 @@ class DashboardScreen extends StatelessWidget {
                   icon: Icons.south_west,
                   iconColor: p.success,
                   label: 'Income',
-                  value: formatMoney(s.income, currency),
+                  amount: s.income,
+                  currency: currency,
                 ),
               ),
               const SizedBox(width: 16),
@@ -88,7 +105,8 @@ class DashboardScreen extends StatelessWidget {
                   icon: Icons.north_east,
                   iconColor: p.danger,
                   label: 'Expense',
-                  value: formatMoney(s.expense, currency),
+                  amount: s.expense,
+                  currency: currency,
                 ),
               ),
             ],
@@ -124,9 +142,17 @@ class DashboardScreen extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const _CardTitle('Recent transactions'),
-                  Text('View all',
-                      style:
-                          TextStyle(fontSize: 14, color: p.mutedForeground)),
+                  InkWell(
+                    onTap: () => app.goToTab(1),
+                    borderRadius: BorderRadius.circular(6),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 4),
+                      child: Text('View all',
+                          style: TextStyle(
+                              fontSize: 14, color: p.mutedForeground)),
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 8),
@@ -136,12 +162,14 @@ class DashboardScreen extends StatelessWidget {
                 loading: const Skeleton(height: 48),
                 builder: (context, data) {
                   if (data.items.isEmpty) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
-                      child: Center(
-                        child: Text('No transactions yet. Add your first one!',
-                            style: TextStyle(
-                                fontSize: 14, color: p.mutedForeground)),
+                    return EmptyState(
+                      icon: Icons.receipt_long_outlined,
+                      title: 'Chưa có giao dịch',
+                      subtitle: 'Thêm giao dịch đầu tiên của bạn!',
+                      action: AppButton(
+                        onPressed: () => showTransactionDialog(context),
+                        child: const BtnContent('Thêm giao dịch',
+                            icon: Icons.add),
                       ),
                     );
                   }
@@ -149,8 +177,11 @@ class DashboardScreen extends StatelessWidget {
                     children: [
                       for (var i = 0; i < data.items.length; i++) ...[
                         if (i > 0) Divider(height: 1, color: p.border),
-                        TransactionRow(
-                            tx: data.items[i], currency: currency),
+                        AppearAnim(
+                          index: i,
+                          child: TransactionRow(
+                              tx: data.items[i], currency: currency),
+                        ),
                       ]
                     ],
                   );
@@ -160,6 +191,7 @@ class DashboardScreen extends StatelessWidget {
           ),
         ),
       ],
+    ),
     );
   }
 }
@@ -168,12 +200,14 @@ class _StatCard extends StatelessWidget {
   final IconData icon;
   final Color iconColor;
   final String label;
-  final String value;
+  final int amount;
+  final String currency;
   const _StatCard({
     required this.icon,
     required this.iconColor,
     required this.label,
-    required this.value,
+    required this.amount,
+    required this.currency,
   });
   @override
   Widget build(BuildContext context) {
@@ -197,9 +231,8 @@ class _StatCard extends StatelessWidget {
                 Text(label,
                     style:
                         TextStyle(fontSize: 12, color: p.mutedForeground)),
-                Text(value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                AnimatedMoney(amount,
+                    currency: currency,
                     style: const TextStyle(fontWeight: FontWeight.w600)),
               ],
             ),

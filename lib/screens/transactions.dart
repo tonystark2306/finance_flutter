@@ -1,4 +1,5 @@
 // Port of screens/transactions.tsx
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../app_state.dart';
@@ -22,11 +23,24 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   String _categoryId = 'all';
   int _page = 1;
   final _searchCtrl = TextEditingController();
+  Timer? _debounce;
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged(String val) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), () {
+      if (!mounted) return;
+      setState(() {
+        _q = val;
+        _page = 1;
+      });
+    });
   }
 
   @override
@@ -45,7 +59,9 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     };
     final key = '$v|$_q|$_type|$_categoryId|$_page';
 
-    return ListView(
+    return RefreshIndicator(
+      onRefresh: app.pullRefresh,
+      child: ListView(
       children: [
         PageHeader(
           title: 'Transactions',
@@ -63,10 +79,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               AppInput(
                 controller: _searchCtrl,
                 hint: 'Search notes…',
-                onChanged: (val) => setState(() {
-                  _q = val;
-                  _page = 1;
-                }),
+                onChanged: _onSearchChanged,
               ),
               const SizedBox(height: 12),
               Row(
@@ -124,20 +137,20 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 AppCard(
                   padding: const EdgeInsets.all(16),
                   child: data.items.isEmpty
-                      ? Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 32),
-                          child: Center(
-                            child: Text('No transactions match your filters.',
-                                style: TextStyle(
-                                    fontSize: 14, color: p.mutedForeground)),
-                          ),
+                      ? const EmptyState(
+                          icon: Icons.search_off,
+                          title: 'Không có giao dịch',
+                          subtitle: 'Không có giao dịch khớp bộ lọc của bạn.',
                         )
                       : Column(
                           children: [
                             for (var i = 0; i < data.items.length; i++) ...[
                               if (i > 0) Divider(height: 1, color: p.border),
-                              TransactionRow(
-                                  tx: data.items[i], currency: currency),
+                              AppearAnim(
+                                index: i,
+                                child: TransactionRow(
+                                    tx: data.items[i], currency: currency),
+                              ),
                             ]
                           ],
                         ),
@@ -172,6 +185,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           },
         ),
       ],
+    ),
     );
   }
 }

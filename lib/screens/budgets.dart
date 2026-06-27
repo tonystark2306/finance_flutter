@@ -18,9 +18,10 @@ class BudgetsScreen extends StatelessWidget {
     final app = context.watch<AppState>();
     final v = app.dataVersion;
     final currency = app.me?.baseCurrency ?? 'VND';
-    final p = context.palette;
 
-    return ListView(
+    return RefreshIndicator(
+      onRefresh: app.pullRefresh,
+      child: ListView(
       children: [
         PageHeader(
           title: 'Budgets',
@@ -35,26 +36,34 @@ class BudgetsScreen extends StatelessWidget {
           loading: const Skeleton(height: 112),
           builder: (context, budgets) {
             if (budgets.isEmpty) {
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 40),
-                child: Center(
-                  child: Text('No budgets yet. Set one to control spending.',
-                      style:
-                          TextStyle(fontSize: 14, color: p.mutedForeground)),
+              return EmptyState(
+                icon: Icons.account_balance_wallet_outlined,
+                title: 'Chưa có ngân sách',
+                subtitle: 'Đặt ngân sách để kiểm soát chi tiêu.',
+                action: AppButton(
+                  onPressed: () => _showCreateBudget(context),
+                  child: const BtnContent('Tạo ngân sách', icon: Icons.add),
                 ),
               );
             }
             return Column(
               children: budgets
-                  .map((b) => Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: _BudgetCard(budget: b, currency: currency),
+                  .asMap()
+                  .entries
+                  .map((e) => AppearAnim(
+                        index: e.key,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child:
+                              _BudgetCard(budget: e.value, currency: currency),
+                        ),
                       ))
                   .toList(),
             );
           },
         ),
       ],
+    ),
     );
   }
 }
@@ -101,6 +110,13 @@ class _BudgetCard extends StatelessWidget {
                 variant: BtnVariant.ghost,
                 size: BtnSize.icon,
                 onPressed: () async {
+                  final ok = await confirmDialog(
+                    context,
+                    title: 'Delete budget',
+                    message:
+                        'Delete the ${budget.category?.name ?? "Overall"} budget? This cannot be undone.',
+                  );
+                  if (!ok) return;
                   await app.api.budgetRemove(budget.id);
                   app.bumpData();
                   if (context.mounted) toast(context, 'Budget deleted');
