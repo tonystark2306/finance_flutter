@@ -60,6 +60,8 @@ class SpendingDonut extends StatelessWidget {
                   ))
               .toList(),
         ),
+        duration: const Duration(milliseconds: 600),
+        curve: Curves.easeOutCubic,
       ),
     );
 

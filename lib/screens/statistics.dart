@@ -1,5 +1,6 @@
 // Port of screens/statistics.tsx
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:provider/provider.dart';
 import '../app_state.dart';
@@ -26,7 +27,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     final currency = app.me?.baseCurrency ?? 'VND';
     final p = context.palette;
 
-    return ListView(
+    return RefreshIndicator(
+      onRefresh: app.pullRefresh,
+      child: ListView(
       children: [
         const PageHeader(
             title: 'Statistics',
@@ -48,29 +51,39 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         ),
         const SizedBox(height: 16),
 
-        if (_tab == 0)
-          AppCard(
-            padding: const EdgeInsets.all(20),
-            child: Loader<ByCategoryResult>(
-              loadKey: 'stat-bycat-$v',
-              load: () => app.api.statsByCategory('expense'),
-              loading: const Skeleton(height: 224),
-              builder: (context, r) =>
-                  SpendingDonut(slices: r.slices, currency: currency),
-            ),
-          )
-        else
-          AppCard(
-            padding: const EdgeInsets.all(20),
-            child: Loader<TrendResult>(
-              loadKey: 'stat-trend-$v',
-              load: () => app.api.statsTrend('month', 6),
-              loading: const Skeleton(height: 256),
-              builder: (context, r) =>
-                  _TrendChart(points: r.points, currency: currency),
-            ),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 250),
+          transitionBuilder: (child, anim) => FadeTransition(
+            opacity: anim,
+            child: SizeTransition(
+                sizeFactor: anim, axisAlignment: -1, child: child),
           ),
+          child: _tab == 0
+              ? AppCard(
+                  key: const ValueKey('cat'),
+                  padding: const EdgeInsets.all(20),
+                  child: Loader<ByCategoryResult>(
+                    loadKey: 'stat-bycat-$v',
+                    load: () => app.api.statsByCategory('expense'),
+                    loading: const Skeleton(height: 224),
+                    builder: (context, r) =>
+                        SpendingDonut(slices: r.slices, currency: currency),
+                  ),
+                )
+              : AppCard(
+                  key: const ValueKey('trend'),
+                  padding: const EdgeInsets.all(20),
+                  child: Loader<TrendResult>(
+                    loadKey: 'stat-trend-$v',
+                    load: () => app.api.statsTrend('month', 6),
+                    loading: const Skeleton(height: 256),
+                    builder: (context, r) =>
+                        _TrendChart(points: r.points, currency: currency),
+                  ),
+                ),
+        ),
       ],
+    ),
     );
   }
 
@@ -79,7 +92,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     final active = _tab == index;
     return Expanded(
       child: GestureDetector(
-        onTap: () => setState(() => _tab = index),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          setState(() => _tab = index);
+        },
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
@@ -189,6 +205,8 @@ class _TrendChart extends StatelessWidget {
                 ),
               ),
             ),
+            duration: const Duration(milliseconds: 600),
+            curve: Curves.easeOutCubic,
           ),
         ),
         const SizedBox(height: 12),

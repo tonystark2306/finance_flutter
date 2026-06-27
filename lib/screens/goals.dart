@@ -18,9 +18,10 @@ class GoalsScreen extends StatelessWidget {
     final app = context.watch<AppState>();
     final v = app.dataVersion;
     final currency = app.me?.baseCurrency ?? 'VND';
-    final p = context.palette;
 
-    return ListView(
+    return RefreshIndicator(
+      onRefresh: app.pullRefresh,
+      child: ListView(
       children: [
         PageHeader(
           title: 'Savings goals',
@@ -35,26 +36,33 @@ class GoalsScreen extends StatelessWidget {
           loading: const Skeleton(height: 128),
           builder: (context, goals) {
             if (goals.isEmpty) {
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 40),
-                child: Center(
-                  child: Text('No goals yet. Create one to start saving!',
-                      style:
-                          TextStyle(fontSize: 14, color: p.mutedForeground)),
+              return EmptyState(
+                icon: Icons.flag_outlined,
+                title: 'Chưa có mục tiêu',
+                subtitle: 'Tạo một mục tiêu để bắt đầu tiết kiệm!',
+                action: AppButton(
+                  onPressed: () => _showCreateGoal(context),
+                  child: const BtnContent('Tạo mục tiêu', icon: Icons.add),
                 ),
               );
             }
             return Column(
               children: goals
-                  .map((g) => Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: _GoalCard(goal: g, currency: currency),
+                  .asMap()
+                  .entries
+                  .map((e) => AppearAnim(
+                        index: e.key,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: _GoalCard(goal: e.value, currency: currency),
+                        ),
                       ))
                   .toList(),
             );
           },
         ),
       ],
+    ),
     );
   }
 }
@@ -98,6 +106,12 @@ class _GoalCard extends StatelessWidget {
                 variant: BtnVariant.ghost,
                 size: BtnSize.icon,
                 onPressed: () async {
+                  final ok = await confirmDialog(
+                    context,
+                    title: 'Delete goal',
+                    message: 'Delete "${goal.name}"? This cannot be undone.',
+                  );
+                  if (!ok) return;
                   await app.api.goalRemove(goal.id);
                   app.bumpData();
                   if (context.mounted) toast(context, 'Goal deleted');

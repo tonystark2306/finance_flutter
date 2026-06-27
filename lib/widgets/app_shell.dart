@@ -1,5 +1,8 @@
 // Port of components/app-shell.tsx — responsive sidebar (wide) / bottom nav.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import '../app_state.dart';
 import '../theme.dart';
 import '../screens/dashboard.dart';
 import '../screens/transactions.dart';
@@ -30,7 +33,10 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  int _index = 0;
+  void _go(BuildContext context, int i) {
+    HapticFeedback.selectionClick();
+    context.read<AppState>().goToTab(i);
+  }
 
   final _screens = const [
     DashboardScreen(),
@@ -45,13 +51,14 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final wide = MediaQuery.sizeOf(context).width >= 768;
+    final index = context.watch<AppState>().tab;
 
     final body = Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 768),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
-          child: IndexedStack(index: _index, children: _screens),
+          child: IndexedStack(index: index, children: _screens),
         ),
       ),
     );
@@ -79,8 +86,8 @@ class _AppShellState extends State<AppShell> {
                   for (var i = 0; i < _nav.length; i++)
                     _SidebarItem(
                       item: _nav[i],
-                      active: _index == i,
-                      onTap: () => setState(() => _index = i),
+                      active: index == i,
+                      onTap: () => _go(context, i),
                     ),
                 ],
               ),
@@ -106,7 +113,7 @@ class _AppShellState extends State<AppShell> {
               for (var i = 0; i < _nav.length; i++)
                 Expanded(
                   child: InkWell(
-                    onTap: () => setState(() => _index = i),
+                    onTap: () => _go(context, i),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Column(
@@ -114,14 +121,14 @@ class _AppShellState extends State<AppShell> {
                         children: [
                           Icon(_nav[i].icon,
                               size: 20,
-                              color: _index == i
+                              color: index == i
                                   ? p.primary
                                   : p.mutedForeground),
                           const SizedBox(height: 2),
                           Text(_nav[i].label,
                               style: TextStyle(
                                   fontSize: 10,
-                                  color: _index == i
+                                  color: index == i
                                       ? p.primary
                                       : p.mutedForeground)),
                         ],
